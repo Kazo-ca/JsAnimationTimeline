@@ -313,17 +313,17 @@ test('TL-C09 — une propriété déclarée non interpolable par l’hôte refus
 });
 
 test('TL-C08 — G1 : un refus explique la propriété et la période concernées', async ({ page }) => {
-  // Non conformant today: a refusal is { status, reason } with a generic message (propertyTimelineTypes.ts:9),
-  // and a host diagnostic keeps only its message (operations.ts:49-50). See doc/integration/timeline-conformance.md, G1.
-  test.fail();
+  // Issue #136 (G1): a refusal carries structured diagnostics; reason stays the first diagnostic's message.
   await openGeneric(page, logoDocument({ opacity: xTrack(key(1, 0), key(50, 0.5), key(100, 1)) }));
   const refusal = await page.evaluate(() => window.tlConformance?.current?.editor.propertyTimelines.createTransition('logo', 'opacity', [1, 100]));
   expect(refusal?.status).toBe('refused');
-  const structured = refusal as unknown as Record<string, unknown>;
-  const reason = refusal?.status === 'refused' ? refusal.reason : '';
-  const hasStructure = structured.property === 'opacity' && structured.fromFrame === 1 && structured.toFrame === 100;
-  const namesThem = reason.includes('opacity') && /\b1\b/.test(reason) && /\b100\b/.test(reason);
-  expect(hasStructure || namesThem, `Le refus « ${reason} » ne nomme ni la propriété ni la période.`).toBe(true);
+  if (refusal?.status !== 'refused') return;
+  expect(refusal.diagnostics.length).toBeGreaterThan(0);
+  expect(refusal.reason).toBe(refusal.diagnostics[0].message);
+  expect(refusal.diagnostics[0]).toMatchObject({
+    severity: 'error', code: 'transition-non-consecutive', source: 'editor',
+    layerId: 'logo', property: 'opacity', fromFrame: 1, toFrame: 100
+  });
 });
 
 test('TL-C09 — G2 : les avertissements de l’hôte restent observables après une réussite', async ({ page }) => {
