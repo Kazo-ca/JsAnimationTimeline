@@ -3,6 +3,7 @@ import type { ILayer, ITimelineDocument } from '@kazo-ca/timeline-runtime';
 import { CommandRefusedError } from '../../core/commands/CommandRefusedError';
 import type { ICommand } from '../../core/commands/ICommand';
 import { findLayer, replaceLayer } from '../spans/layerAccess';
+import { withOperation } from '../propertyTimelines/diagnostics';
 import { SpanOperationError } from '../spans/SpanOperationError';
 import { applyPropertyValue, PropertyOperationError } from './propertyValue';
 import type { IPropertyEditContext } from './targetProperties';
@@ -26,6 +27,10 @@ export class SetPropertyCommand implements ICommand {
       this.snapshot = next === doc ? undefined : findLayer(doc, this.layerId);
       return next;
     } catch (error) {
+      if (error instanceof PropertyOperationError && error.diagnostics !== undefined) {
+        throw new CommandRefusedError(this.label, error.message,
+          withOperation(error.diagnostics, { layerId: this.layerId, property: this.name }));
+      }
       if (error instanceof PropertyOperationError || error instanceof SpanOperationError) {
         throw new CommandRefusedError(this.label, error.message);
       }

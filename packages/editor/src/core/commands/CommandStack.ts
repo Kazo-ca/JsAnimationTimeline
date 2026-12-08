@@ -323,7 +323,8 @@ export class CommandStack {
       return next;
     } catch (error) {
       if (!(error instanceof CommandRefusedError)) throw error;
-      this.bus.emit('command:refused', { command, reason: error.reason });
+      this.bus.emit('command:refused', { command, reason: error.reason,
+        ...(error.diagnostics === undefined ? {} : { diagnostics: error.diagnostics }) });
       return undefined;
     }
   }

@@ -43,6 +43,14 @@ export interface ITargetPropertyDiagnostic {
   readonly property?: string;
   readonly fromFrame?: number;
   readonly toFrame?: number;
+  /** Stable machine-readable identifier of the refusal (for example `host-validation`). */
+  readonly code?: string;
+  /** Layer concerned by the diagnostic; filled by the editor, never trusted from the host. */
+  readonly layerId?: string;
+  /** Single frame concerned by the diagnostic, when it is not a range. */
+  readonly frame?: number;
+  /** Who produced the diagnostic: the editor's own rules or the host's capability checks. */
+  readonly source?: 'editor' | 'host';
 }
 
 /** Display and current capabilities of one property for one object. */
