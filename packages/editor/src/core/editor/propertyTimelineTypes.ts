@@ -1,12 +1,12 @@
 // packages/editor/src/core/editor/propertyTimelineTypes.ts
-import type { IPropertyTimeline, PropertyEasing, TimelinePropertyValue } from '@kazo-ca/timeline-runtime';
+import type { IPropertyTimeline, ITargetPropertyDiagnostic, PropertyEasing, TimelinePropertyValue } from '@kazo-ca/timeline-runtime';
 import type { DocumentChangeCause } from '../commands/documentChange';
 
 /** A refused request does not change the document or its history. */
 export type PropertyTimelineMutationResult =
   | { readonly status: 'changed' }
   | { readonly status: 'noop' }
-  | { readonly status: 'refused'; readonly reason: string };
+  | { readonly status: 'refused'; readonly reason: string; readonly diagnostics: readonly ITargetPropertyDiagnostic[] };
 
 export interface PropertyTimelineEditOptions {
   /** Defaults to the current integer frame, captured when the method is called. */

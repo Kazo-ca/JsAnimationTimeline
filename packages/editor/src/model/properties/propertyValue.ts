@@ -1,5 +1,5 @@
 // packages/editor/src/model/properties/propertyValue.ts
-import type { IPropertyKeyframe, ISpan, ITimelineDocument } from '@kazo-ca/timeline-runtime';
+import type { IPropertyKeyframe, ISpan, ITargetPropertyDiagnostic, ITimelineDocument } from '@kazo-ca/timeline-runtime';
 import { assertFrame, replaceLayer, requireEditableLegacyLayer } from '../spans/layerAccess';
 import { spanIndexAt } from '../spans/tracks';
 import { getTargetPropertyNames } from './targetProperties';
@@ -7,9 +7,13 @@ import type { IPropertyEditContext } from './targetProperties';
 
 /** A business refusal from a pure property operation. Messages are UI-ready. */
 export class PropertyOperationError extends Error {
-  constructor(message: string) {
+  /** Structured refusal details; absent for a plain message-only refusal. */
+  readonly diagnostics?: readonly ITargetPropertyDiagnostic[];
+
+  constructor(message: string, diagnostics?: readonly ITargetPropertyDiagnostic[]) {
     super(message);
     this.name = 'PropertyOperationError';
+    if (diagnostics !== undefined) this.diagnostics = Object.freeze([...diagnostics]);
     Object.setPrototypeOf(this, PropertyOperationError.prototype);
   }
 }

@@ -12,8 +12,32 @@ publiée. Ce document complète `timeline-ha1-api.md`.
 disponible même avec `defaultPlugins: false` et une scène d'objets génériques.
 Chaque méthode de modification retourne `PropertyTimelineMutationResult` :
 `{ status: 'changed' }`, `{ status: 'noop' }`, ou
-`{ status: 'refused', reason: string }`. Les raisons de refus sont en français.
-Un refus métier ne crée aucune entrée d'historique.
+`{ status: 'refused', reason: string, diagnostics }`. Les raisons de refus sont
+en français. Un refus métier ne crée aucune entrée d'historique.
+
+Depuis l'issue #136 (lot G1), `diagnostics` est un tableau gelé et jamais vide
+de `ITargetPropertyDiagnostic` (runtime) ; `reason` est égal au message du
+premier. Champs : `severity`, `message`, `code` (code stable en anglais, par
+exemple `transition-non-consecutive`, `property-not-interpolable`,
+`host-validation`, `host-exception`), `source` (`'editor'` ou `'host'`),
+`layerId`, `property`, `frame`, `fromFrame` et `toFrame` quand ils
+s'appliquent. Les diagnostics d'erreur renvoyés par `validate` de l'hôte sont
+tous conservés (copiés champ par champ, puis gelés ; le calque est celui de
+l'édition). Un refus sans diagnostic propre (veto, contexte périmé, éditeur
+détruit) reçoit un diagnostic de l'éditeur portant le calque et la propriété.
+L'événement `command:refused` transmet les mêmes diagnostics dans son champ
+facultatif `diagnostics`. Un résultat `changed` reste exactement
+`{ status: 'changed' }`.
+
+Règles de confiance : `validate` doit retourner un tableau de diagnostics bien
+formés. Un tableau absent, une entrée mal formée (même un avertissement) ou une
+exception refusent l'édition avec `code: 'host-exception'` (aussi dans le
+chemin atomique, qui reçoit désormais une copie de la piste). Au plus 100
+diagnostics de l'hôte sont conservés. Le `code` d'un diagnostic de l'hôte est
+libre : fiez-vous à `source` pour savoir qui l'a produit. Les messages sont du
+texte ; affichez-les avec `textContent`, jamais comme du HTML. Dans
+`editor.transactions.execute`, le résultat `refused` porte `diagnostics`
+seulement lorsqu'une règle en a produit.
 
 Les valeurs sont des `TimelinePropertyValue` du runtime : nombre, texte, booléen
 ou couleur RGBA. Le premier enregistrement d'une propriété exige `initialValue`,

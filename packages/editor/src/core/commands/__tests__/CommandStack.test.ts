@@ -96,6 +96,24 @@ describe('CommandStack execute', () => {
     expect(events).toEqual([{ name: 'command:refused', payload: { command, reason: 'calque verrouillé' } }]);
   });
 
+  it('forwards the diagnostics of a CommandRefusedError in command:refused', () => {
+    const { bus, stack } = createHarness();
+    const events = recordEvents(bus, ['command:refused']);
+    const diagnostics = [{ severity: 'error' as const, message: 'verrou', code: 'locked', layerId: 'l2' }];
+    const command = createCommand('Refus', () => { throw new CommandRefusedError('Refus', 'verrou', diagnostics); }, (doc) => doc);
+
+    expect(stack.execute(command)).toBe(false);
+
+    expect(events).toEqual([{ name: 'command:refused', payload: { command, reason: 'verrou', diagnostics } }]);
+  });
+
+  it('emits no diagnostics key when the refusal carries none', () => {
+    const { bus, stack } = createHarness();
+    const events = recordEvents(bus, ['command:refused']);
+    stack.execute(renameUnlessLocked('l2', 'Titre', 'Fond'));
+    expect(Object.keys(events[0].payload)).toEqual(['command', 'reason']);
+  });
+
   it('refuses a command vetoed by a command:before handler without calling do', () => {
     // Arrange
     const { bus, store, stack } = createHarness();
