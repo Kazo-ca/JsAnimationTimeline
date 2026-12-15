@@ -1,5 +1,5 @@
 // packages/editor/src/core/editor/transactionTypes.ts
-import type { HtmlBeforeFirstPolicy, IHtmlAnimationContext } from '@kazo-ca/timeline-runtime';
+import type { HtmlBeforeFirstPolicy, IHtmlAnimationContext, ITargetPropertyDiagnostic } from '@kazo-ca/timeline-runtime';
 import type { ICommand } from '../commands/ICommand';
 import type { PropertyTimelineOperation } from '../../model/propertyTimelines/types';
 
@@ -47,7 +47,7 @@ export interface ITransactionFault {
 export type EditorTransactionResult =
   | { readonly status: 'changed'; readonly revision: number }
   | { readonly status: 'noop' }
-  | { readonly status: 'refused'; readonly reason: string }
+  | { readonly status: 'refused'; readonly reason: string; readonly diagnostics?: readonly ITargetPropertyDiagnostic[] }
   | { readonly status: 'faulted'; readonly fault: ITransactionFault };
 export interface IEditorTransactions {
   readonly fault: ITransactionFault | undefined;

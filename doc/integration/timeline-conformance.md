@@ -92,8 +92,8 @@ seulement ; Firefox et WebKit ne sont pas couverts.
 | TL-C05 | Conforme | Valeurs littérales du contrat : 1 jusqu'à 49,875, 0,8 dès 50, seule clé `[50]`. |
 | TL-C06 | Conforme | Cas 59 : 0,8 pour le bouton spécifique dès l'image 1, 0,5 pour les autres. Mêmes valeurs en accès direct, lecture linéaire, JSON, JS et CSS ; aucune clé ni résolution ajoutée. |
 | TL-C07 | Conforme | Insertion dans un tween non linéaire : deux transitions distinctes, mouvement identique ; chaque moitié reste indépendante. |
-| TL-C08 | Conforme, sauf G1 | Une, trois ou deux clés non voisines, ou une propriété texte, sont refusées sans effet ; deux clés voisines sont acceptées. |
-| TL-C08 — G1 | **Non conforme** | Le refus d'une interpolation entre deux clés non voisines ne renvoie que `{ status: 'refused', reason }`. Le motif (« Une interpolation exige deux clés consécutives de la même propriété. ») ne nomme ni la propriété ni les images, et le résultat n'a aucun champ de propriété ou de période. Test `test.fail()`, échec confirmé sans le marqueur. |
+| TL-C08 | Conforme | Une, trois ou deux clés non voisines, ou une propriété texte, sont refusées sans effet ; deux clés voisines sont acceptées. |
+| TL-C08 — G1 | Conforme (issue #136) | Le refus d'une interpolation entre deux clés non voisines renvoie `{ status: 'refused', reason, diagnostics }`. Le premier diagnostic porte `code: 'transition-non-consecutive'`, `source: 'editor'`, le calque, la propriété et la période (`fromFrame`, `toFrame`) ; `reason` reste son message. Marqueur `test.fail()` retiré. |
 | TL-C09 | Conforme avec une capacité hôte, sauf G2 | Deux scénarios hôte. (1) Règle `validate` de l'hôte : `set`, `moveKey` et `deleteKey` refusés sans toucher la transition ni l'historique ; le noyau générique ne peut pas invalider un tween seul. (2) Propriété déclarée `interpolable: false` après la création du tween : `set` sur une clé du tween, `set` à l'intérieur, `moveKey` et `createTransition` sont refusés avec le motif de l'hôte ; transition identique, historique et événements inchangés ; un `set` sur une propriété sans tween reste accepté. |
 | TL-C09 — G2 | **Non conforme** | Un avertissement non bloquant renvoyé par `validate` d'un hôte n'apparaît ni dans le résultat `changed` ni dans l'événement `property:changed`. Test `test.fail()`, échec confirmé sans le marqueur. |
 | TL-C10 | Conforme | Geste X/Y en une seule annulation ; un geste annulé ne laisse aucune trace. |
@@ -108,17 +108,19 @@ seulement ; Firefox et WebKit ne sont pas couverts.
 
 ## Écarts et limites connus
 
-- **G1 — refus peu structurés (non conforme confirmé).** Un refus d'édition ne
-  renvoie qu'un motif texte (`propertyTimelineTypes.ts:9`), sans propriété, période
-  ni gravité structurées. Le motif d'un diagnostic hôte est conservé, mais ses autres
-  champs sont perdus (`operations.ts:49-50`). Le contrat demande que le diagnostic
-  explique la propriété et la période. Décision de Benoit du 6 novembre 2026 :
-  écart constaté, sans changement d'API ; aucun lot d'API séparé n'est prévu.
+- **G1 — refus structurés (conforme depuis l'issue #136).** Un refus d'édition
+  renvoie `{ status: 'refused', reason, diagnostics }` : des diagnostics
+  `ITargetPropertyDiagnostic` (gravité, message, `code` stable, `source`,
+  calque, propriété, image ou période). `reason` reste le message du premier
+  diagnostic. Les diagnostics d'erreur d'un hôte sont tous conservés, copiés et
+  gelés ; l'événement `command:refused` les transmet aussi. L'issue #136 remplace
+  la décision du 6 novembre 2026 (écart constaté sans changement d'API).
   Test : `TL-C08 — G1`.
 - **G2 — avertissements perdus (non conforme confirmé).** Les avertissements non
   bloquants d'un hôte ne sont pas exposés après une réussite (`operations.ts:49-50`).
   Décision de Benoit du 6 novembre 2026 : écart constaté, sans changement d'API ;
-  aucun lot d'API séparé n'est prévu. Test : `TL-C09 — G2`.
+  cette décision est remplacée par l'issue #136, dont le lot G2 doit exposer ces
+  avertissements. Test : `TL-C09 — G2`.
 - **C09 et C17, décisions du 6 novembre 2026.** C09 est aussi prouvé avec une
   propriété déclarée non interpolable par l'hôte. C17 est prouvé sur le dialogue
   d'effets de la Timeline, que le Designer utilise : sa courbe concorde avec le rendu.

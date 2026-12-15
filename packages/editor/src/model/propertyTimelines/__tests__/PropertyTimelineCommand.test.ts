@@ -115,3 +115,35 @@ it('clears a prior snapshot when the same command becomes a no-op', () => {
   expect(command.do(changed)).toBe(changed);
   expect(command.undo(changed)).toBe(changed);
 });
+
+describe('refusal diagnostics', () => {
+  const refusal = (operation: PropertyTimelineOperation): CommandRefusedError => {
+    try { new PropertyTimelineCommand(operation, context).do(docOf()); } catch (error) { return error as CommandRefusedError; }
+    throw new Error('Expected a refusal');
+  };
+
+  it('carries a diagnostic with the layer and property filled from the operation', () => {
+    const error = refusal({ kind: 'create-transition', layerId: 'logo', property: 'x', frames: [1, 5] });
+    expect(error).toBeInstanceOf(CommandRefusedError);
+    expect(error.diagnostics).toEqual([expect.objectContaining({
+      severity: 'error', source: 'editor', code: 'transition-non-consecutive', layerId: 'logo', property: 'x',
+      fromFrame: 1, toFrame: 5, message: error.reason
+    })]);
+  });
+
+  it('carries host-reported diagnostics completed with the operation', () => {
+    const host = { registry: createRegistry(), describe: () => ({ target: { ref: 'object' }, label: 'Objet', properties: [
+      { name: 'x', validate: () => [{ severity: 'error' as const, message: 'Non', frame: 4 }] }
+    ] }) };
+    let error: CommandRefusedError | undefined;
+    try { new PropertyTimelineCommand({ kind: 'set', layerId: 'logo', property: 'x', frame: 10, value: number(7) }, host).do(docOf()); }
+    catch (caught) { error = caught as CommandRefusedError; }
+    expect(error?.diagnostics).toEqual([{ severity: 'error', message: 'Non', frame: 4, code: 'host-validation', source: 'host', layerId: 'logo', property: 'x' }]);
+  });
+
+  it('keeps a refusal without diagnostics when the stale-context guard fires', () => {
+    const command = new PropertyTimelineCommand({ kind: 'set', layerId: 'logo', property: 'x', frame: 10, value: number(7) }, context, () => false);
+    try { command.do(docOf()); } catch (error) { expect((error as CommandRefusedError).diagnostics).toBeUndefined(); return; }
+    throw new Error('Expected a refusal');
+  });
+});

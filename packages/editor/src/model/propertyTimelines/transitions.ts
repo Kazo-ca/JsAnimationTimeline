@@ -2,6 +2,7 @@
 import { isLayer, isPropertyEasing, parseEasing, walkLayers } from '@kazo-ca/timeline-runtime';
 import type { IPropertyCurveSource, IPropertyTimeline, IPropertyTransition, ITimelineDocument, PropertyEasing } from '@kazo-ca/timeline-runtime';
 import { PropertyOperationError } from '../properties/propertyValue';
+import { editorDiagnostic } from './diagnostics';
 import { assertEasing, sameEasing } from './values';
 
 /** Transition ids share the document-wide namespace with nodes and legacy spans. */
@@ -64,23 +65,27 @@ export function splitTransition(track: IPropertyTimeline, frame: number, nextId:
   return { ...track, transitions: track.transitions?.flatMap((transition) => transition === found ? [first, second] : [transition]) };
 }
 
+function refusal(message: string, code: string, frames: { readonly fromFrame?: number; readonly toFrame?: number } = {}): PropertyOperationError {
+  return new PropertyOperationError(message, [editorDiagnostic(message, { code, ...frames })]);
+}
+
 export function createTransition(
   track: IPropertyTimeline, frames: readonly number[], easing: PropertyEasing | undefined, nextId: () => string
 ): IPropertyTimeline {
   assertEasing(easing);
   if (!Array.isArray(frames) || frames.length !== 2 || !frames.every(Number.isInteger) || frames[0] === frames[1]) {
-    throw new PropertyOperationError('Sélectionnez exactement deux clés de la même propriété.');
+    throw refusal('Sélectionnez exactement deux clés de la même propriété.', 'transition-invalid-selection');
   }
   const [fromFrame, toFrame] = [...frames].sort((a, b) => a - b);
   const index = track.keys.findIndex((key) => key.frame === fromFrame);
   if (index < 0 || track.keys[index + 1]?.frame !== toFrame) {
-    throw new PropertyOperationError('Une interpolation exige deux clés consécutives de la même propriété.');
+    throw refusal('Une interpolation exige deux clés consécutives de la même propriété.', 'transition-non-consecutive', { fromFrame, toFrame });
   }
   if (track.initialValue.kind !== 'number' && track.initialValue.kind !== 'color') {
-    throw new PropertyOperationError('Cette propriété ne permet pas une interpolation ; ses clés conservent leur valeur.');
+    throw refusal('Cette propriété ne permet pas une interpolation ; ses clés conservent leur valeur.', 'property-not-interpolable');
   }
   if (track.transitions?.some((transition) => transition.fromFrame === fromFrame && transition.toFrame === toFrame)) {
-    throw new PropertyOperationError("Une interpolation existe déjà entre ces deux clés. Modifiez son effet d'accélération.");
+    throw refusal("Une interpolation existe déjà entre ces deux clés. Modifiez son effet d'accélération.", 'transition-exists', { fromFrame, toFrame });
   }
   const transition: IPropertyTransition = { id: nextId(), fromFrame, toFrame, ...(easing === undefined ? {} : { easing }) };
   return { ...track, transitions: [...(track.transitions ?? []), transition].sort((a, b) => a.fromFrame - b.fromFrame) };

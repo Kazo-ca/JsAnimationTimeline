@@ -6,6 +6,7 @@ import { PropertyOperationError } from '../properties/propertyValue';
 import type { IPropertyEditContext } from '../properties/targetProperties';
 import { findLayer, replaceLayer } from '../spans/layerAccess';
 import { SpanOperationError } from '../spans/SpanOperationError';
+import { withOperation } from './diagnostics';
 import { applyPropertyTimelineOperation } from './operations';
 import type { PropertyTimelineOperation } from './types';
 import { clonePropertyOperation } from './values';
@@ -47,6 +48,9 @@ export class PropertyTimelineCommand implements ICommand {
       this.initial = false;
       return next;
     } catch (error) {
+      if (error instanceof PropertyOperationError && error.diagnostics !== undefined) {
+        throw new CommandRefusedError(this.label, error.message, withOperation(error.diagnostics, this.operation));
+      }
       if (error instanceof PropertyOperationError || error instanceof SpanOperationError) {
         throw new CommandRefusedError(this.label, error.message);
       }

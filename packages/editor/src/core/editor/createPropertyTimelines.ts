@@ -1,4 +1,6 @@
 // packages/editor/src/core/editor/createPropertyTimelines.ts
+import type { ITargetPropertyDiagnostic } from '@kazo-ca/timeline-runtime';
+import { editorDiagnostic } from '../../model/propertyTimelines/diagnostics';
 import { PropertyTimelineCommand } from '../../model/propertyTimelines/PropertyTimelineCommand';
 import type { PropertyTimelineOperation } from '../../model/propertyTimelines/types';
 import { PropertyOperationError } from '../../model/properties/propertyValue';
@@ -42,14 +44,26 @@ export function createPropertyTimelines(parts: Pick<IEditorParts,
       }
     }, current);
     let reason = commands.mutationRefusalReason;
+    let diagnostics: readonly ITargetPropertyDiagnostic[] | undefined;
     const off = bus.on('command:refused', (event) => {
-      if (event.command === command) reason = event.reason;
+      if (event.command !== command) return;
+      reason = event.reason;
+      diagnostics = event.diagnostics;
     });
+    const refuse = (why: string): PropertyTimelineMutationResult => {
+      // Contract: diagnostics are never empty and reason is the first message. Refusals without
+      // their own diagnostics (veto, stale context, destroyed editor) get one editor diagnostic;
+      // a reason that differs from the event's first message is put first, keeping the others.
+      const own = diagnostics ?? [];
+      const list = own.length > 0 && own[0].message === why ? own
+        : Object.freeze([editorDiagnostic(why, { layerId: operation.layerId, property: operation.property }), ...own]);
+      return Object.freeze({ status: 'refused' as const, reason: why, diagnostics: list });
+    };
     try {
       const changed = commands.execute(command);
       if (changed) return { status: 'changed' };
-      if (reason !== undefined) return { status: 'refused', reason };
-      if (lifecycle.isDestroyed) return { status: 'refused', reason: 'La commande a été annulée car l’éditeur a été détruit.' };
+      if (reason !== undefined) return refuse(reason);
+      if (lifecycle.isDestroyed) return refuse('La commande a été annulée car l’éditeur a été détruit.');
       return { status: 'noop' };
     } finally { off(); }
   };

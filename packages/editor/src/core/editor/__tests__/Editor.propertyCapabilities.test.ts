@@ -45,7 +45,9 @@ it('returns a capability refusal and keeps both document and history when transi
   const editor = setup(() => ({ name: 'opacity', interpolable: false, reason: 'Les valeurs ne peuvent pas être interpolées.' }));
   const before = editor.document;
   expect(editor.propertyTimelines.createTransition('logo', 'opacity', [50, 100])).toEqual({
-    status: 'refused', reason: 'Les valeurs ne peuvent pas être interpolées.'
+    status: 'refused', reason: 'Les valeurs ne peuvent pas être interpolées.',
+    diagnostics: [expect.objectContaining({ severity: 'error', message: 'Les valeurs ne peuvent pas être interpolées.',
+      layerId: 'logo', property: 'opacity', source: 'editor' })]
   });
   expect(editor.document).toBe(before);
   expect(editor.canUndo).toBe(false);

@@ -13,7 +13,7 @@
  * l'index : l'augmentation est donc visible partout où la pile est importée.
  */
 
-import type { ITimelineDocument } from '@kazo-ca/timeline-runtime';
+import type { ITargetPropertyDiagnostic, ITimelineDocument } from '@kazo-ca/timeline-runtime';
 import type { ICommand } from './ICommand';
 
 /** Raison transmise dans `command:refused` quand `command:before` a été annulé. */
@@ -32,6 +32,8 @@ export interface CommandRefusedEvent {
   readonly command: ICommand;
   /** CANCELLED_REASON for a veto, exact CommandRefusedError.reason, or another failure's message. */
   readonly reason: string;
+  /** Structured details of the refusal, when the refusing command supplied some. */
+  readonly diagnostics?: readonly ITargetPropertyDiagnostic[];
 }
 
 /** Charge utile de `history:changed`. */

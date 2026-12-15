@@ -77,6 +77,8 @@ Réponses du 6 novembre 2026.
   la transition, l'historique et les événements restent inchangés.
 - **D2 — G1/G2 : non conformes, sans changement d'API.** Deux tests `test.fail()`
   (`TL-C08 — G1`, `TL-C09 — G2`) documentent les écarts. Aucun lot d'API séparé.
+  Remplacé par l'issue #136 : G1 est conforme depuis le lot G1 (refus avec
+  `diagnostics`) ; G2 suit dans le lot suivant.
 - **D5 — C17 : oui, le Designer utilise le dialogue d'effets de la Timeline.** Quatre
   tests relisent la courbe tracée par le dialogue (puissance 3, élastique, retour,
   rebond) et la comparent à `editor.sample`. Ils passent ; aucun changement sous

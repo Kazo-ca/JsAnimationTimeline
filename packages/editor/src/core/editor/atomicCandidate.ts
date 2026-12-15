@@ -1,7 +1,9 @@
 // packages/editor/src/core/editor/atomicCandidate.ts
 import { getHtmlStageAtomicAccess, validateDocument } from '@kazo-ca/timeline-runtime';
 import type { IHtmlAnimationContext, IHtmlResolutionDiagnostic, IHtmlStageAtomicAccess, ITargetInfo, ITargetPropertyInfo, ITimelineDocument, PropertyRegistry } from '@kazo-ca/timeline-runtime';
-import { applyPropertyTimelineOperation } from '../../model/propertyTimelines/operations';
+import { editorDiagnostic, hostReason, withOperation } from '../../model/propertyTimelines/diagnostics';
+import { applyPropertyTimelineOperation, validateCapability } from '../../model/propertyTimelines/operations';
+import { PropertyOperationError } from '../../model/properties/propertyValue';
 import type { PropertyTimelineOperation } from '../../model/propertyTimelines/types';
 import type { IPropertyEditContext } from '../../model/properties/targetProperties';
 import { requireEditableLayer } from '../../model/spans/layerAccess';
@@ -21,6 +23,10 @@ export function sameAtomicData(a: unknown, b: unknown): boolean {
       .map(([name, child]) => `${JSON.stringify(name)}:${key(child)}`).join(',')}}`;
   };
   return a === b || key(a) === key(b);
+}
+
+function refusal(message: string): PropertyOperationError {
+  return new PropertyOperationError(message, [editorDiagnostic(message)]);
 }
 
 export class AtomicCandidate {
@@ -82,13 +88,17 @@ export class AtomicCandidate {
       const properties = info?.properties;
       if (properties === undefined) continue;
       const raw = properties.find((property) => (typeof property === 'string' ? property : property.name) === operation.property);
-      if (raw === undefined) throw new Error(`La propriété « ${operation.property} » n’est pas autorisée pour cette cible.`);
-      const capability: ITargetPropertyInfo = typeof raw === 'string' ? { name: raw } : raw;
-      if (capability.editable === false) throw new Error(capability.reason ?? 'La propriété ne peut pas être modifiée.');
-      const track = layer.propertyTimelines?.[operation.property];
-      if ((track?.transitions?.length ?? 0) > 0 && capability.interpolable === false) throw new Error(capability.reason ?? 'La propriété ne peut pas être interpolée.');
-      const errors = capability.validate?.(layer.id, track)?.filter((issue) => issue.severity === 'error');
-      if (errors !== undefined && errors.length > 0) throw new Error(errors[0].message);
+      try {
+        if (raw === undefined) throw refusal(`La propriété « ${operation.property} » n’est pas autorisée pour cette cible.`);
+        const capability: ITargetPropertyInfo = typeof raw === 'string' ? { name: raw } : raw;
+        if (capability.editable === false) throw refusal(hostReason(capability.reason, 'La propriété ne peut pas être modifiée.'));
+        validateCapability(layer.id, layer.propertyTimelines?.[operation.property], capability, 'La propriété ne peut pas être interpolée.');
+      } catch (error) {
+        if (error instanceof PropertyOperationError && error.diagnostics !== undefined) {
+          throw new PropertyOperationError(error.message, withOperation(error.diagnostics, operation));
+        }
+        throw error;
+      }
     }
   }
 

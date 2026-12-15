@@ -1,11 +1,12 @@
 // packages/editor/src/core/editor/createEditorTransactions.ts
 import { cloneHtmlAnimationContext, getHtmlStageAtomicAccess, validateHtmlSpatialRebinding } from '@kazo-ca/timeline-runtime';
-import type { IHtmlResolutionDiagnostic, IHtmlStageAtomicAccess, ITimelineDocument, ITransportTime } from '@kazo-ca/timeline-runtime';
+import type { IHtmlResolutionDiagnostic, IHtmlStageAtomicAccess, ITargetPropertyDiagnostic, ITimelineDocument, ITransportTime } from '@kazo-ca/timeline-runtime';
 import { flattenHistory, isHistoryGroup, isHostEntry } from '../commands/atomicHistory';
 import type { HistoryEntry, IAtomicHistoryCoordinator, IHostHistoryEntry } from '../commands/atomicHistory';
 import type { ICommand } from '../commands/ICommand';
 import { CommandRefusedError } from '../commands/CommandRefusedError';
 import { CANCELLED_REASON } from '../commands/commandEvents';
+import { PropertyOperationError } from '../../model/properties/propertyValue';
 import { clonePropertyOperation } from '../../model/propertyTimelines/values';
 import { PropertyTimelineCommand } from '../../model/propertyTimelines/PropertyTimelineCommand';
 import type { PropertyTimelineOperation } from '../../model/propertyTimelines/types';
@@ -53,9 +54,18 @@ const BUSY = 'Une transaction atomique est en cours : réessayez après sa notif
 const STALE = 'Le contexte a changé : la transaction a été annulée.';
 const RELEASED = 'Le rendu hôte a été libéré : les modifications sont interdites pendant la destruction.';
 
-function refusalReason(error: unknown): string {
-  return error instanceof CommandRefusedError ? error.reason
-    : error instanceof Error ? error.message : 'La transaction a été refusée.';
+interface Refusal {
+  readonly reason: string;
+  readonly diagnostics?: readonly ITargetPropertyDiagnostic[];
+}
+
+/** Reason plus, when the refusing error carries them, its structured diagnostics. */
+function refusalOf(error: unknown): Refusal {
+  if (error instanceof CommandRefusedError || error instanceof PropertyOperationError) {
+    const reason = error instanceof CommandRefusedError ? error.reason : error.message;
+    return { reason, ...(error.diagnostics === undefined ? {} : { diagnostics: error.diagnostics }) };
+  }
+  return { reason: error instanceof Error ? error.message : 'La transaction a été refusée.' };
 }
 
 /** Describes a host/composite entry without giving observers impure history callbacks. */
@@ -126,7 +136,7 @@ class AtomicTransactions implements IAtomicHistoryCoordinator {
   executeCommand(command: ICommand): boolean {
     const result = this.execute(() => ({ input: { label: command.label, commands: [command] } }), true);
     if (result.status === 'faulted') throw new Error(result.fault.message);
-    if (result.status === 'refused') this.notifyRefusal(command, result.reason);
+    if (result.status === 'refused') this.notifyRefusal(command, result.reason, result.diagnostics);
     return result.status === 'changed';
   }
 
@@ -213,7 +223,11 @@ class AtomicTransactions implements IAtomicHistoryCoordinator {
     const restoresConflict = ordered.some((item) => isHostEntry(item) && this.records.get(item.token)?.restoredDiagnostics !== undefined);
     if (!restoresConflict) {
       try { this.assertRevisions(); }
-      catch (error) { this.notifyRefusal(this.historyCommand(entry, groupToken), refusalReason(error)); return false; }
+      catch (error) {
+        const { reason, diagnostics } = refusalOf(error);
+        this.notifyRefusal(this.historyCommand(entry, groupToken), reason, diagnostics);
+        return false;
+      }
     }
     const entries = direction === 'redo' ? ordered : [...ordered].reverse();
     const cause = direction === 'cancel' ? 'group-cancel' : direction;
@@ -264,7 +278,7 @@ class AtomicTransactions implements IAtomicHistoryCoordinator {
       return { document: next, contexts: nextContexts, label: entry.label, id, commit, groupToken };
     });
     if (result.status === 'faulted') throw new Error(result.fault.message);
-    if (result.status === 'refused') this.notifyRefusal(this.historyCommand(entry, groupToken), result.reason);
+    if (result.status === 'refused') this.notifyRefusal(this.historyCommand(entry, groupToken), result.reason, result.diagnostics);
     return result.status === 'changed';
   }
 
@@ -283,14 +297,14 @@ class AtomicTransactions implements IAtomicHistoryCoordinator {
   }
 
   /** History refusals arrive after rollback; busy refusals share the same callback guard. */
-  notifyRefusal(command: ICommand, reason: string): void {
+  notifyRefusal(command: ICommand, reason: string, diagnostics?: readonly ITargetPropertyDiagnostic[]): void {
     if (this.refusalNotification) return;
     this.parts.bus.enqueuePublication(() => {
       if (this.refusalNotification) return;
       const wasBusy = this.busy;
       this.busy = true;
       this.refusalNotification = true;
-      try { this.parts.bus.emit('command:refused', { command, reason }); }
+      try { this.parts.bus.emit('command:refused', { command, reason, ...(diagnostics === undefined ? {} : { diagnostics }) }); }
       finally { this.refusalNotification = false; this.busy = wasBusy; }
     });
   }
@@ -365,7 +379,7 @@ class AtomicTransactions implements IAtomicHistoryCoordinator {
       if (!committed && !compensated) this.compensate(applied, before, contexts, installed, cause);
       batch.discard();
       if (this.failure !== undefined) return { status: 'faulted', fault: this.failure };
-      return { status: 'refused', reason: refusalReason(error) };
+      return { status: 'refused', ...refusalOf(error) };
     } finally {
       batch.discard();
       this.html.forEach((access) => this.revisions.set(access, access.revision));

@@ -1,10 +1,11 @@
 // packages/editor/src/model/propertyTimelines/operations.ts
 import { evaluatePropertyTimeline, isValidPropertyName } from '@kazo-ca/timeline-runtime';
-import type { ILayer, IPropertyTimeline, ITargetPropertyInfo, ITimelineDocument, TimelinePropertyValue } from '@kazo-ca/timeline-runtime';
+import type { ILayer, IPropertyTimeline, ITargetPropertyDiagnostic, ITargetPropertyInfo, ITimelineDocument, TimelinePropertyValue } from '@kazo-ca/timeline-runtime';
 import type { IPropertyEditContext } from '../properties/targetProperties';
 import { getTargetProperties } from '../properties/targetProperties';
 import { PropertyOperationError } from '../properties/propertyValue';
 import { assertFrame, replaceLayer, requireEditableLayer } from '../spans/layerAccess';
+import { editorDiagnostic, errorDetail, hostReason, sanitizeHostDiagnostics } from './diagnostics';
 import { migrateLegacyProperty } from './legacyMigration';
 import { changeTransition, createTransition, createTransitionIdFactory, detachIncidentSources, detachSource, splitTransition } from './transitions';
 import type { PropertyTimelineOperation } from './types';
@@ -32,27 +33,40 @@ function propertyCapability(layer: ILayer, name: string, context: IPropertyEditC
     throw new PropertyOperationError(`La propriété « ${name} » n'est pas modifiable pour cette cible.`);
   }
   if (typeof found === 'string' || found === undefined) return undefined;
-  if (found.editable === false) throw new PropertyOperationError(found.reason ?? `La propriété « ${name} » n'est pas modifiable pour cette cible.`);
+  if (found.editable === false) throw new PropertyOperationError(hostReason(found.reason, `La propriété « ${name} » n'est pas modifiable pour cette cible.`));
   return found;
 }
 
-function validateCapability(layerId: string, track: IPropertyTimeline | undefined, capability: ITargetPropertyInfo | undefined): void {
-  if (capability === undefined) return;
-  if (track !== undefined && capability.interpolable === false && (track.transitions?.length ?? 0) > 0) {
-    throw new PropertyOperationError(capability.reason ?? 'Cette propriété ne permet pas une interpolation.');
-  }
-  if (capability.validate === undefined) return;
+function interpolationRefusal(track: IPropertyTimeline, reason: string): PropertyOperationError {
+  const first = track.transitions?.[0];
+  const frames = first === undefined ? {} : { fromFrame: first.fromFrame, toFrame: first.toFrame };
+  return new PropertyOperationError(reason, [editorDiagnostic(reason, { code: 'property-not-interpolable', ...frames })]);
+}
+
+/** Host errors only: warnings never refuse. A throwing or malformed host fails closed as host-exception. */
+function hostErrors(layerId: string, track: IPropertyTimeline | undefined, validate: NonNullable<ITargetPropertyInfo['validate']>): readonly ITargetPropertyDiagnostic[] {
   try {
     // The host receives an owned snapshot, never references it can use to mutate a stored key.
     const snapshot = track === undefined ? undefined : JSON.parse(JSON.stringify(track)) as IPropertyTimeline;
-    const diagnostics = capability.validate(layerId, snapshot);
-    const error = diagnostics.find((diagnostic) => diagnostic.severity === 'error');
-    if (error !== undefined) throw new PropertyOperationError(error.message);
+    return sanitizeHostDiagnostics(validate(layerId, snapshot), 'host-validation').filter((diagnostic) => diagnostic.severity === 'error');
   } catch (error) {
-    if (error instanceof PropertyOperationError) throw error;
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new PropertyOperationError(`La validation de la propriété est indisponible : ${detail}`);
+    const message = `La validation de la propriété est indisponible : ${errorDetail(error)}`;
+    throw new PropertyOperationError(message, [editorDiagnostic(message, { code: 'host-exception' })]);
   }
+}
+
+/** Shared by the pure operations and the atomic permission recheck. */
+export function validateCapability(
+  layerId: string, track: IPropertyTimeline | undefined, capability: ITargetPropertyInfo | undefined,
+  interpolationFallback = 'Cette propriété ne permet pas une interpolation.'
+): void {
+  if (capability === undefined) return;
+  if (track !== undefined && capability.interpolable === false && (track.transitions?.length ?? 0) > 0) {
+    throw interpolationRefusal(track, hostReason(capability.reason, interpolationFallback));
+  }
+  if (capability.validate === undefined) return;
+  const errors = hostErrors(layerId, track, capability.validate.bind(capability));
+  if (errors.length > 0) throw new PropertyOperationError(errors[0].message, errors);
 }
 
 function readTrack(layer: ILayer, property: string): IPropertyTimeline | undefined {

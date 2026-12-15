@@ -32,7 +32,8 @@ it.each(['prepare', 'apply', 'command:before'] as const)('reports a synchronous 
   } };
   if (phase === 'command:before') capture.context().events.onCancellable('command:before', attempt);
   expect(editor.transactions.execute(addStopRequest(fixture, effect))).toMatchObject({ status: 'changed' });
-  expect(results).toEqual([{ status: 'refused', reason: expect.stringMatching(/transaction atomique.*cours/i) }]);
+  expect(results).toEqual([{ status: 'refused', reason: expect.stringMatching(/transaction atomique.*cours/i),
+    diagnostics: [expect.objectContaining({ severity: 'error', source: 'editor', layerId: 'gradient', property: 'rightPosition' })] }]);
   expect(snapshots).toHaveLength(1);
   expect(snapshots[0].after).toEqual(snapshots[0].before);
   expect(snapshots[0].emitted).toEqual([]);
